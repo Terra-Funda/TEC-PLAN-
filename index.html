@@ -73,7 +73,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mu
 .ovl .ib{background:rgba(22,25,31,.92);backdrop-filter:blur(4px)}
 .ib.on{border-color:var(--am);color:var(--am)}
 .hint{position:absolute;bottom:8px;right:8px;font-size:11px;color:var(--mu);background:rgba(13,15,18,.8);padding:4px 8px;border-radius:5px;max-width:60%;pointer-events:none}
-footer{display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--p1);border-top:1px solid var(--ln);font-family:var(--mono);font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden}
+footer{display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--p1);border-top:1px solid var(--ln);font-family:var(--mono);font-size:11px;color:var(--mu);white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}footer::-webkit-scrollbar{display:none}footer>*{flex:0 0 auto}
 footer .er{color:var(--er)}footer .am{color:var(--am)}
 #isom{position:absolute;inset:0;display:none;z-index:5;background:#0c0f12}#isom.on{display:block}#isomc{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#isombar{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(22,25,31,.94);border-top:1px solid var(--ln);z-index:2;overflow-x:auto;scrollbar-width:none}#isombar .ibrow{flex-wrap:nowrap}#isombar .mq .ib{border-color:rgba(232,163,61,.45)}
 #isomode{display:none}.ims{display:inline-flex;border:1px solid var(--ln);border-radius:9px;overflow:hidden;background:rgba(22,25,31,.95);flex:none}.ims button{background:none;border:0;color:var(--mu,#8b949e);padding:6px 10px;font:600 12px system-ui;cursor:pointer}.ims button.on{background:var(--am,#e8a33d);color:#141414}
@@ -167,6 +167,14 @@ input[type=range]{accent-color:#f59e0b}
 .vkspot{position:absolute;border:2px solid var(--am);border-radius:10px;box-shadow:0 0 0 9999px rgba(5,7,10,.66),0 0 24px rgba(245,158,11,.6);transition:all .35s ease;pointer-events:none}
 .vktip{position:absolute;background:var(--p1);border:1px solid rgba(245,158,11,.6);border-radius:12px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6);transition:top .35s ease,left .35s ease}
 @media (max-width:767px){#vkBtn{bottom:32px;right:10px;padding:4px}#vkBtn .vklab{display:none}#vkPanel{left:0;right:0;bottom:0;width:100%;height:74vh;border-radius:14px 14px 0 0}}
+
+/* ---- Polimento (v2): toque mais fácil, transições suaves, respeita a área segura do celular ---- */
+.ib,.tabs button{transition:background-color .15s,border-color .15s,color .15s,transform .08s}
+.ib:active,.tabs button:active{transform:scale(.97)}
+.ib:focus-visible,.tabs button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--am2);outline-offset:1px}
+@media (pointer:coarse){.ib{min-height:36px;min-width:36px}.ib.sm{min-height:34px}.tabs button{min-height:36px}}
+footer{padding-bottom:env(safe-area-inset-bottom)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -3144,7 +3152,10 @@ const R = (() => {
     const b = new THREE.Box3().setFromObject(root);
     if (b.isEmpty()) { cam.t.set(0, 0, 0); cam.d = 6000; updateCam(); return; }
     const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()).length();
-    cam.t.copy(c); cam.d = Math.max(800, s * 1.25); updateCam();
+    // distância que cabe nas duas direções (vertical e horizontal), útil em telas estreitas
+    const vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * Math.max(0.2, camera.aspect || 1));
+    const fitD = (s / 2) / Math.sin(Math.min(vf, hf)) * 1.12;
+    cam.t.copy(c); cam.d = Math.max(800, s * 1.25, fitD); updateCam();
   }
   function view(n) { const a = { iso: [Math.PI / 4, Math.PI / 3.2], top: [0, 0.0001], front: [0, Math.PI / 2], side: [Math.PI / 2, Math.PI / 2] }[n]; cam.th = a[0]; cam.ph = a[1]; updateCam(); }
   function ndc(e) { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
