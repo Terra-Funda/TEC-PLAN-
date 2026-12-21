@@ -1,0 +1,56 @@
+# Robô de atualização: envie um arquivo .zip para a RAIZ do repositório (Add file > Upload files).
+# Ele extrai o zip, coloca cada arquivo e pasta no lugar certo (substituindo os antigos de mesmo nome),
+# apaga o .zip e salva tudo em um commit. Arquivos que não estão no zip são mantidos.
+# Obs.: a pasta .github (os próprios robôs) NUNCA é alterada por este robô.
+name: Aplicar atualização (zip)
+
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aplicar-zip
+  cancel-in-progress: false
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extrair e substituir arquivos
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "Nenhum .zip na raiz do repositório."; exit 0; fi
+          git config user.name "robo-atualizacao"
+          git config user.email "robo-atualizacao@users.noreply.github.com"
+          for z in "${zips[@]}"; do
+            echo "=== Aplicando: $z"
+            # segurança: recusa caminhos absolutos ou com ".."
+            if unzip -Z1 "$z" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then echo "Zip com caminhos inseguros: $z"; exit 1; fi
+            tmp=$(mktemp -d)
+            unzip -q "$z" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"; find "$tmp" -name '.DS_Store' -delete
+            # se o zip tem uma única pasta por fora (e ela não existe no repositório), entra nela
+            mapfile -t top < <(ls -A "$tmp")
+            src="$tmp"
+            if [ ${#top[@]} -eq 1 ] && [ -d "$tmp/${top[0]}" ] && [ ! -e "./${top[0]}" ]; then src="$tmp/${top[0]}"; fi
+            # nunca mexe nos robôs nem no controle do Git
+            rm -rf "$src/.github" "$src/.git"
+            echo "Arquivos recebidos:"; (cd "$src" && find . -type f | sort | sed 's/^/  /')
+            cp -a "$src"/. ./
+            git rm -q -f -- "$z"
+            rm -rf "$tmp"
+          done
+          git add -A
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git commit -q -m "Atualização aplicada pelo robô (${zips[*]})"
+          git pull --rebase -q origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"
