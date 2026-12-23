@@ -168,11 +168,14 @@ input[type=range]{accent-color:#f59e0b}
 .vktip{position:absolute;background:var(--p1);border:1px solid rgba(245,158,11,.6);border-radius:12px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6);transition:top .35s ease,left .35s ease}
 @media (max-width:767px){#vkBtn{bottom:32px;right:10px;padding:4px}#vkBtn .vklab{display:none}#vkPanel{left:0;right:0;bottom:0;width:100%;height:74vh;border-radius:14px 14px 0 0}}
 
+/* ---- Ferramenta de medir ---- */
+.measbox{position:absolute;left:8px;bottom:8px;z-index:3;background:rgba(13,15,18,.94);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;font:12px/1.5 var(--mono);color:var(--tx);max-width:calc(100% - 90px)}
+.measbox[hidden]{display:none}.measbox b{color:var(--am2)}.measbox .mrow{display:flex;gap:6px;margin-top:6px}
 /* ---- Polimento (v2): toque mais fácil, transições suaves, respeita a área segura do celular ---- */
 .ib,.tabs button{transition:background-color .15s,border-color .15s,color .15s,transform .08s}
 .ib:active,.tabs button:active{transform:scale(.97)}
 .ib:focus-visible,.tabs button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--am2);outline-offset:1px}
-@media (pointer:coarse){.ib{min-height:36px}.ib.sm{min-height:34px}.tabs button{min-height:36px}}
+@media (pointer:coarse){.ib{min-height:36px;min-width:36px}.ib.sm{min-height:34px}.tabs button{min-height:36px}}
 footer{padding-bottom:env(safe-area-inset-bottom)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
 </style>
@@ -204,7 +207,8 @@ footer{padding-bottom:env(safe-area-inset-bottom)}
         <div class="ovl tl">
           <button class="ib sm" data-cam="iso">Iso</button><button class="ib sm" data-cam="top">Topo</button><button class="ib sm" data-cam="front">Frente</button><button class="ib sm" data-cam="side">Lado</button><button class="ib sm" id="bFit">Enquadrar</button><button class="ib sm mobonly" id="bUndo2">↶</button>
         </div>
-        <div class="ovl tr"><button class="ib sm on" id="bGz" title="Setas para mover e anéis para girar a peça selecionada">Gizmo</button><select class="ib sm" id="gzSnap" title="Encaixe na grade"><option value="10">10 mm</option><option value="50" selected>50 mm</option><option value="100">100 mm</option><option value="500">500 mm</option></select><select class="ib sm" id="gzAng" title="Passo de giro"><option value="5">5°</option><option value="15" selected>15°</option><option value="45">45°</option><option value="90">90°</option></select><button class="ib sm on" id="bPorts">Portas</button><button class="ib sm on" id="bClash">Clash</button></div>
+        <div class="ovl tr"><button class="ib sm on" id="bGz" title="Setas para mover e anéis para girar a peça selecionada">Gizmo</button><select class="ib sm" id="gzSnap" title="Encaixe na grade"><option value="10">10 mm</option><option value="50" selected>50 mm</option><option value="100">100 mm</option><option value="500">500 mm</option></select><select class="ib sm" id="gzAng" title="Passo de giro"><option value="5">5°</option><option value="15" selected>15°</option><option value="45">45°</option><option value="90">90°</option></select><button class="ib sm on" id="bPorts">Portas</button><button class="ib sm on" id="bClash">Clash</button><button class="ib sm" id="bMeas" title="Medir distância entre dois pontos (portas, peças ou chão)">📏 Medir</button></div>
+        <div class="measbox" id="measBox" hidden></div>
         <div class="hint" id="hint3d">Arraste o fundo: girar a vista · 2 dedos/botão direito: deslocar · pinça/roda: zoom · peça selecionada: puxe as setas para mover e os anéis para girar · esfera âmbar: continuar a linha</div>
       </div>
       <div class="view" id="viso">
@@ -2417,7 +2421,7 @@ function sheetSVG(pr, opts = {}) {
         ann.push(txt(p[0] + 3.3 * k, p[1] - 3.7 * k, w.name, 1.9, { bold: true }));
       }
       for (const pc of pcs) {
-        const w = Object.values(worldPorts(pc)); const c = w.length ? w.reduce((s, p) => s.add(p.pos), new V3()).scale(1 / w.length) : pc.pos;
+        const w = Object.values(worldPorts(pc)); const c = w.reduce((s, p) => s.add(p.pos), new V3()).scale(1 / w.length);
         const p = P(c), it = itemOf.get(pc.tag); if (!it) continue;
         const bx = p[0] - 5 * k, by = p[1] + 5 * k;
         ann.push(`<line x1="${p[0].toFixed(2)}" y1="${p[1].toFixed(2)}" x2="${bx.toFixed(2)}" y2="${by.toFixed(2)}" stroke="#555" stroke-width="0.13"/>`);
@@ -2880,6 +2884,7 @@ const R = (() => {
   const MARK_G = new THREE.SphereGeometry(1, 14, 10), MARK_M = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.95 });
   const CLASH_G = new THREE.SphereGeometry(1, 16, 12), CLASH_M = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.35, depthTest: false });
   let markerMap = [];
+  let measOn = false, measPts = [], measG = null, measKey = false;
   const COLORS = { pipe: 0xa3abb5, elbow: 0xa3abb5, tee: 0xa3abb5, reducer: 0xa3abb5, flange: 0x8c96a2, valve: 0x56677a, strainer: 0x56677a, expjoint: 0x7d8794, sightglass: 0x56677a, psv: 0x8a3b3b, pgauge: 0x7d8794, tgauge: 0x7d8794, custom: 0xb59a6a };
   const qYX = Q.fromUnitVectors(TP.UP, TP.AX);
   const EDGE_M = new THREE.LineBasicMaterial({ color: 0x1b1f26 });
@@ -2974,7 +2979,7 @@ const R = (() => {
     const s = Math.sin(cam.ph);
     camera.position.set(cam.t.x + cam.d * s * Math.sin(cam.th), cam.t.y + cam.d * Math.cos(cam.ph), cam.t.z + cam.d * s * Math.cos(cam.th));
     camera.near = Math.max(1, cam.d / 2000); camera.far = cam.d * 60; camera.updateProjectionMatrix();
-    camera.lookAt(cam.t); updateGizmo(); render();
+    camera.lookAt(cam.t); updateGizmo(); if (measOn && measPts.length) drawMeas(); render();
   }
   function render() { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; if (renderer) renderer.render(scene, camera); }); }
 
@@ -3154,12 +3159,64 @@ const R = (() => {
     const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()).length();
     // distância que cabe nas duas direções (vertical e horizontal), útil em telas estreitas
     const vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * Math.max(0.2, camera.aspect || 1));
-    const fitD = (s / 2) / Math.sin(Math.min(vf, hf)) * 1.0;
+    const fitD = (s / 2) / Math.sin(Math.min(vf, hf)) * 1.12;
     cam.t.copy(c); cam.d = Math.max(800, s * 1.25, fitD); updateCam();
   }
   function view(n) { const a = { iso: [Math.PI / 4, Math.PI / 3.2], top: [0, 0.0001], front: [0, Math.PI / 2], side: [Math.PI / 2, Math.PI / 2] }[n]; cam.th = a[0]; cam.ph = a[1]; updateCam(); }
   function ndc(e) { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+  /* ---------------- MEDIR DISTÂNCIA ---------------- */
+  function measure(on) {
+    measOn = !!on; measPts = [];
+    if (!measKey) { measKey = true; document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && measOn) measure(false); }); }
+    const b = document.getElementById('bMeas'); if (b) b.classList.toggle('on', measOn);
+    if (measOn) { S.sel = null; S.active = null; refresh(); }
+    drawMeas(); measUI();
+  }
+  function measUI() {
+    const box = document.getElementById('measBox'); if (!box) return;
+    if (!measOn) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    let h;
+    if (measPts.length < 2) h = `<b>Medir</b> · toque ${measPts.length ? 'o 2º ponto' : 'o 1º ponto'} (porta, peça ou chão)`;
+    else {
+      const a = measPts[0], b = measPts[1], d = a.distanceTo(b), dE = b.x - a.x, dN = -(b.z - a.z), dU = b.y - a.y;
+      h = `<b>${fmt(d, 1)} mm</b> <span style="color:var(--mu)">(${fmt(d / 1000, 3)} m)</span><br>ΔE ${fmt(dE, 1)} · ΔN ${fmt(dN, 1)} · ΔEL ${fmt(dU, 1)}<br>Horizontal ${fmt(Math.hypot(dE, dN), 1)} mm`;
+    }
+    box.innerHTML = h + '<div class="mrow"><button class="ib sm" id="measNew">Nova medida</button><button class="ib sm" id="measExit">Sair</button></div>';
+    box.querySelector('#measNew').onclick = () => { measPts = []; drawMeas(); measUI(); };
+    box.querySelector('#measExit').onclick = () => measure(false);
+  }
+  function drawMeas() {
+    if (!scene) return;
+    if (!measG) { measG = new THREE.Group(); scene.add(measG); }
+    while (measG.children.length) { const c = measG.children[0]; measG.remove(c); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
+    if (measOn) {
+      const r = Math.max(6, cam.d * 0.007);
+      for (const p of measPts) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false })); m.position.copy(p); m.renderOrder = 30; measG.add(m); }
+      if (measPts.length === 2) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(measPts), new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false })); l.renderOrder = 30; measG.add(l); }
+    }
+    render();
+  }
+  function measPick(e) {
+    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc(e), camera);
+    const tol = Math.max(30, cam.d * 0.03), V = q => new THREE.Vector3(q.x, q.y, q.z);
+    let pt = null;
+    if (markers) { const h = rc.intersectObject(markers); if (h.length && h[0].instanceId != null) { const m = markerMap[h[0].instanceId], pc = m && pr.get(m.id), w = pc && TP.worldPorts(pc)[m.port]; if (w) pt = V(w.pos); } }
+    if (!pt) {
+      const h = rc.intersectObjects(root.children, true);
+      if (h.length) {
+        const hit = h[0].point.clone(); pt = hit.clone();
+        let o = h[0].object; while (o && !o.userData.pid) o = o.parent;
+        const pc = o && pr.get(o.userData.pid);
+        if (pc) { let best = tol; const ws = TP.worldPorts(pc); for (const k in ws) { const q = V(ws[k].pos), d = q.distanceTo(hit); if (d < best) { best = d; pt = q; } } }
+      } else { const g = groundAt(e); if (g) pt = g.clone(); }
+    }
+    if (!pt) return;
+    if (measPts.length >= 2) measPts = [];
+    measPts.push(pt); drawMeas(); measUI();
+  }
   function pick(e) {
+    if (measOn) { measPick(e); return; }
     const rc = new THREE.Raycaster(); rc.setFromCamera(ndc(e), camera);
     if (markers) { const h = rc.intersectObject(markers); if (h.length && h[0].instanceId != null) { const m = markerMap[h[0].instanceId]; onPortTap(m); return; } }
     const h = rc.intersectObjects(root.children, true);
@@ -3321,7 +3378,7 @@ const R = (() => {
     if (p.mat && matColor(p.mat) != null) return matColor(p.mat);
     return p.accent ? 0xf59e0b : base;
   }
-  return { init, sync, fit, view, render, resize, pieceColor, primColor };
+  return { init, sync, fit, view, render, resize, pieceColor, primColor, measure, measActive: () => measOn };
 })();
 
 function onPortTap(m) {
@@ -4355,6 +4412,7 @@ function init() {
   $('#gzSnap').onchange = e => { S.snap = +e.target.value; };
   $('#gzAng').onchange = e => { S.snapAng = +e.target.value; };
   $('#bPorts').onclick = e => { S.ports = !S.ports; e.currentTarget.classList.toggle('on', S.ports); R.sync(); };
+  $('#bMeas').onclick = () => R.measure(!R.measActive());
   $('#bClash').onclick = e => { S.clashOn = !S.clashOn; e.currentTarget.classList.toggle('on', S.clashOn); refresh(); };
   $('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
   $('#bNew').innerHTML = '<span class="dk">Projetos</span><span class="mb">📁</span>';
@@ -4511,6 +4569,7 @@ const VK = (() => {
     { t: 'Acoplar', k: ['acoplar', 'encaixar', 'juntar pecas', 'conectar pecas', 'ligar pecas'], a: 'O botão <b>Acoplar</b> (painel da peça) procura a porta livre compatível mais próxima e encaixa face a face. Só acopla se o diâmetro bater (tolerância 0,6 mm) e a classe for igual em flanges.' },
     { t: 'Mover peça por botões', k: ['mover', 'deslocar', 'posicao', 'coordenada', 'elevacao'], a: 'No painel da peça, em <b>Mover grupo conectado</b>, use E±, N± e EL± com o passo em mm. O grupo inteiro anda junto, sem soltar juntas. Ou use o gizmo no 3D.' },
     { t: 'Navegar no 3D', k: ['navegar', 'camera', 'zoom', 'vista', 'girar vista', 'rotacionar vista', 'pinca'], a: 'Arraste o fundo para girar a vista; dois dedos (ou botão direito) deslocam; pinça (ou roda) dá zoom. Os botões <b>Iso, Topo, Frente, Lado</b> mudam a vista e <b>Enquadrar</b> mostra tudo.' },
+    { t: 'Medir distância', k: ['medir', 'distancia', 'cota', 'metragem', 'trena', 'comprimento'], a: 'Toque em Medir (barra do 3D) e depois em dois pontos: portas das peças, pontos das peças ou o chão. O app encaixa nas portas próximas e mostra a distância total, os desvios em E, N e EL e a distância horizontal, em mm e m. Toque em Nova medida para repetir ou em Sair (ou Esc) para voltar a editar.' },
     { t: 'Desenho isométrico', k: ['isometrico', 'desenhar', 'desenho', 'iso', 'converter para 3d', 'converter'], a: 'Na aba <b>Isométrico</b>: <b>Linha</b> desenha trechos presos aos eixos (Leste, Norte, Cima) com o comprimento escrito em cada traço. Ative <b>Inclinado</b> para trechos fora dos eixos. Ao tocar <b>Converter para 3D</b>, cada traço vira tubo, e as curvas e tês entram sozinhos, já descontados no comprimento.' },
     { t: 'Símbolos no isométrico', k: ['simbolo', 'valvula no isometrico', 'flange no isometrico', 'simbolos'], a: 'Escolha <b>Símbolo</b> no isométrico, selecione válvula, filtro Y ou par de flanges e toque sobre um trecho desenhado. Na conversão, o tubo é cortado e entram os flanges e a válvula reais, acoplados.' },
     { t: 'Caixa, chapa e cilindro', k: ['caixa', 'chapa', 'cilindro', 'tanque', 'costado', 'balde', 'caldeiraria'], a: 'No isométrico: <b>Caixa</b> (arraste a base; altura, maciça ou oca, espessura e tampa na barra), <b>Chapa</b> (balde de tinta: escolha o plano e arraste) e <b>Cilindro</b> (arraste o raio; maciço ou costado com tampos). Tudo vira peça de aço ASTM A36 com peso na BOM.' },
